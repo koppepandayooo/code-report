@@ -9,6 +9,7 @@
 |---|---|
 | `data/java.js` `data/python.js` `data/javascript.js` | 教材の最初の回(動画の台本・問題・レポート) |
 | `data/java-4-5.js` `data/python-2-5.js` `data/javascript-2-5.js` | 続きの回(どの言語も第5回まで) |
+| `data/news.js` | メインメニューの「お知らせ」(サイトの変更点) |
 | `app.js` | 画面、アンロック、採点 |
 | `player.js` | 動画プレイヤー |
 | `style.css` | 見た目 |

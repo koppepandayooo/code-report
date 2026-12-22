@@ -5,7 +5,7 @@ const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [..
 
 /* ---------- 保存 ---------- */
 const KEY = "code-report-v1";
-let store = { lessons: {}, rate: 1, muted: false };
+let store = { lessons: {}, rate: 1, muted: false, vol: 1 };
 try { store = { ...store, ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch { /* 壊れた保存データは無視 */ }
 // 以前の版で「不正解でも完了」になっていた回答を、一度だけ未完了に戻す
 if (!store.strict) {
@@ -112,23 +112,44 @@ function showMark(ok) {
 const hideMark = () => { markEl.className = ""; markEl.innerHTML = ""; };
 markEl.onclick = hideMark;
 
-/* ---------- 画面: 言語選択 ---------- */
+/* ---------- 画面: メインメニュー ---------- */
 let cleanup = () => {};
+const SCHOOL = "こっぺ偽高等学校", SCHOOL_NOTE = "※高等学校ではありません"; // 校名を変えるときはここ
+const CREST = `<svg class="crest" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="#fff" stroke="#23483a" stroke-width="3"/><g transform="rotate(-24 32 32)"><rect x="9" y="21" width="46" height="22" rx="11" fill="#d08a3c"/><path class="shine" d="M14 27q18-7 36 0"/><path class="cut" d="M15 33q17 5 34 0"/></g></svg>`;
+
+/* 黒板に書く「次にやること」。最後に開いた回の続き → なければ、始めている科目の続き */
+function nextUp() {
+  const begun = c => c.lessons.some(L => Object.keys(prog(c, L.no).done).length);
+  const c = COURSES.find(x => x.id === store.last?.id) || COURSES.find(begun);
+  if (!c) return { head: ["ご入学おめでとうございます"], text: "入学式は省略します。好きな科目を選んで、第1回から始めましょう。" };
+  const left = L => percent(c, L) < 100;
+  const L = c.lessons.find(x => x.no === store.last?.no && left(x)) || c.lessons.find(left);
+  if (!L) return { head: [`${c.name} 全${c.lessons.length}回 修了`], text: "おつかれさまでした。卒業証書は出ませんが、力はついています。" };
+  const it = itemsOf(L).find(x => !prog(c, L.no).done[x.k]);
+  return { head: [`${c.name} 第${L.no}回`, L.title], text: `次は ${it.name}(${it.title})です。`, href: `#/${c.id}/${L.no}/${it.k}` };
+}
 function home() {
-  document.title = "コードレポート";
+  document.title = `${SCHOOL} | コードレポート`;
   app.className = "home";
-  app.innerHTML = `<header class="top"><h1>どの言語を学ぶ？</h1><p>動画を見て、1問ずつ答えて、最後にレポートA・Bを提出します。</p></header>
-  <main class="langs">${COURSES.map(c => {
+  const n = nextUp(), d = new Date();
+  app.innerHTML = `<header class="school">${CREST}<div><h1>${SCHOOL}</h1><p>${SCHOOL_NOTE}</p></div><p class="dept">通信制課程<b>コードレポート</b></p></header>
+  <main class="campus">
+    <section class="board" aria-label="次にやること"><div class="chalk"><h2>${n.head.map(t => `<span>${esc(t)}</span>`).join(" ")}</h2><p>${esc(n.text)}</p>${n.href ? `<a href="${n.href}">続きから始める</a>` : ""}</div>
+      <p class="duty"><span><i>${d.getMonth() + 1}</i>月<i>${d.getDate()}</i>日 ${"日月火水木金土"[d.getDay()]}曜日</span><span>日直 自分</span></p></section>
+    <section><h2 class="sec">履修科目</h2><div class="langs">${COURSES.map(c => {
     const p = coursePercent(c), done = c.lessons.filter(L => percent(c, L) === 100).length;
-    return `<a href="#/${c.id}" style="--key:${c.color};--on:${c.on}"><h2>${esc(c.name)}</h2><div class="lb"><p><span>${c.lessons.length}回中 ${done}回 完了</span><b>${p}%</b></p><div class="bar"><i style="width:${p}%"></i></div></div></a>`;
-  }).join("")}</main>`;
+    return `<a href="#/${c.id}" style="--key:${c.color};--on:${c.on}"><h3>${esc(c.name)}</h3><div class="lb"><p><span>${done}/${c.lessons.length}回 完了</span><b>${p}%</b></p><div class="bar"><i style="width:${p}%"></i></div></div></a>`;
+  }).join("")}</div></section>
+    <section class="news"><h2 class="sec">お知らせ</h2><ul>${NEWS.slice(0, 6).map(([day, t, s]) => `<li><time datetime="${day}">${day.replaceAll("-", ".")}</time><h3>${esc(t)}</h3><p>${esc(s)}</p></li>`).join("")}</ul></section>
+    <section><h2 class="sec">校則</h2><ol class="rules"><li>髪を染める場合は、事前に鏡へ届け出ること。</li><li>買い食いを禁ずる。ただしコッペパンは教材とみなす。</li><li>早退する者は、画面に一礼してから閉じること。</li><li>落とし物は、落とした場所で保管している。</li><li>セミコロンの書き忘れは、忘れ物とみなす。Pythonの生徒は除く。</li><li>いかなる成績を修めても、卒業は認めない。高等学校ではないため。</li></ol></section>
+  </main>`;
 }
 
 /* ---------- 画面: 回の選択 ---------- */
 function course(c) {
   document.title = `${c.name} | コードレポート`;
   app.className = "course";
-  app.innerHTML = `<header class="top key"><a class="crumb" href="#/">言語を選び直す</a><h1>${esc(c.name)}</h1><p>第1回から順番に進めるのがおすすめです。</p></header>
+  app.innerHTML = `<header class="top key"><a class="crumb" href="#/">メインメニューへ</a><h1>${esc(c.name)}</h1><p>第1回から順番に進めるのがおすすめです。</p></header>
   <main class="lessons">${c.lessons.map(L => {
     const p = percent(c, L), r = prog(c, L.no).result;
     const pts = k => r[k] ? `<span>レポート${k} <b>${r[k].score}点</b></span>` : `<span>レポート${k} 未提出</span>`;
@@ -147,6 +168,7 @@ function lesson(c, L, key) {
     history.replaceState(null, "", `#/${c.id}/${L.no}/${items[idx].k}`);
   }
   const it = items[idx], next = items[idx + 1];
+  store.last = { id: c.id, no: L.no }; save();
   document.title = `${it.name} 第${L.no}回 ${c.name}`;
   app.className = "lesson";
   app.innerHTML = `<header class="bar-top"><a class="crumb" href="#/${c.id}">${esc(c.name)}の一覧へ</a><b>第${L.no}回 ${esc(L.title)}</b>
@@ -185,10 +207,11 @@ function videoView(c, p, it, main, finish, nextLink) {
   main.innerHTML = `<h1><small>${it.name}</small>${esc(it.title)}</h1>
   <div class="player"><div class="screen"><div class="stage"></div><button class="cover" type="button"><span></span></button><div class="after" hidden></div></div>
     <p class="cap"></p>
-    <div class="line" role="progressbar" aria-label="再生位置" aria-valuemin="0" aria-valuemax="100"><i></i></div>
-    <div class="ctl"><button id="pp" type="button">再生</button><button id="bk" type="button">少し戻る</button><span id="tm"></span>
+    <div class="seek"><div class="line" role="progressbar" aria-label="再生位置" aria-valuemin="0" aria-valuemax="100"><i></i></div><input id="sk" type="range" min="0" max="100" step="any" value="0" aria-label="再生位置を動かす" hidden></div>
+    <div class="ctl"><button id="pp" type="button">再生</button><button id="bk" type="button">少し戻る</button><button id="fw" type="button" hidden>少し進む</button><span id="tm"></span>
     <label>速度 <select id="sp">${[1, 1.25, 1.5, 1.75, 2].map(r => `<option value="${r}" ${r === store.rate ? "selected" : ""}>${r}倍</option>`).join("")}</select></label>
-    <button id="mu" type="button"></button></div></div>
+    <button id="mu" type="button"></button>
+    <label class="vol">音量 <input id="vo" type="range" min="0" max="100" step="5"><output id="vt" for="vo"></output></label></div></div>
   <p class="note" id="vnote"></p>`;
   const after = $(".after"), cover = $(".cover"), fmt = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
   const showAfter = () => {
@@ -197,22 +220,37 @@ function videoView(c, p, it, main, finish, nextLink) {
     $("button", after).onclick = () => { after.hidden = true; eng.restart(); };
   };
   const note = () => {
-    $("#vnote").innerHTML = p.done[it.k] ? `視聴済みです。${nextLink()}` : "最後まで見ると次の回答が開きます。早送りはできません。";
+    $("#vnote").innerHTML = p.done[it.k] ? `視聴済みなので、再生バーを動かして好きな所へ飛べます。${nextLink()}` : "最後まで見ると次の回答が開きます。早送りは、見終わってからできます。";
+    $("#sk").hidden = $("#fw").hidden = !p.done[it.k];
   };
+  let len = 0;
   const eng = (it.video.src ? fileEngine : slideEngine)(it.video, {
-    stage: $(".stage"), caption: $(".cap"), rate: store.rate, muted: store.muted, pos: p.pos[it.k] || 0, hash: c.hash, keep: {},
-    onTime(t, d) { $("#tm").textContent = `${fmt(t)} / ${fmt(d)}`; const w = d ? t / d * 100 : 0; $(".line i").style.width = w + "%"; $(".line").setAttribute("aria-valuenow", Math.round(w)); },
+    stage: $(".stage"), caption: $(".cap"), rate: store.rate, muted: store.muted, vol: store.vol, free: !!p.done[it.k], pos: p.pos[it.k] || 0, hash: c.hash, keep: {},
+    onTime(t, d) { $("#tm").textContent = `${fmt(t)} / ${fmt(d)}`; const w = d ? t / d * 100 : 0; $("#sk").value = w; len = d; $(".line i").style.width = w + "%"; $(".line").setAttribute("aria-valuenow", Math.round(w)); },
     onState(on) { $("#pp").textContent = on ? "一時停止" : "再生"; cover.classList.toggle("on", on); cover.setAttribute("aria-label", on ? "一時停止" : "再生"); },
     onPos(x) { p.pos[it.k] = x; save(); },
-    onEnd() { finish(); showAfter(); note(); }
+    onEnd() { finish(); eng.unlock(); showAfter(); note(); }
   });
   const toggle = () => { if (!after.hidden) { after.hidden = true; eng.restart(); } else eng.toggle(); };
   cover.setAttribute("aria-label", "再生");
   cover.onclick = $("#pp").onclick = toggle;
   $("#bk").onclick = () => { after.hidden = true; eng.back(); };
+  $("#fw").onclick = () => { after.hidden = true; eng.forward(); };
+  $("#sk").oninput = e => { after.hidden = true; eng.seek(e.target.value / 100 * len); };
+  $("#sk").onkeydown = e => {
+    const go = { ArrowRight: "forward", ArrowUp: "forward", ArrowLeft: "back", ArrowDown: "back" }[e.key];
+    if (go) { e.preventDefault(); after.hidden = true; eng[go](); }
+  };
   $("#sp").onchange = e => { store.rate = Math.min(2, +e.target.value); save(); eng.setRate(store.rate); };
-  const mu = () => { $("#mu").textContent = store.muted ? "音声オフ" : "音声オン"; $("#mu").setAttribute("aria-pressed", !store.muted); };
+  const mu = () => { $("#mu").textContent = store.muted ? "音声オフ" : "音声オン"; $("#mu").setAttribute("aria-pressed", !store.muted); $("#vo").value = store.vol * 100; $("#vt").textContent = `${Math.round(store.vol * 100)}%`; };
   $("#mu").onclick = () => { store.muted = !store.muted; save(); eng.setMuted(store.muted); mu(); };
+  const setVol = settled => {
+    store.vol = $("#vo").value / 100; save(); eng.setVolume(store.vol, settled);
+    if (store.muted) { store.muted = false; save(); eng.setMuted(false); } // 音声オフのまま動かしたら、オンに戻す
+    mu();
+  };
+  $("#vo").oninput = () => setVol(false);
+  $("#vo").onchange = () => setVol(true);
   mu(); note();
   cleanup = () => eng.destroy();
 }
