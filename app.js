@@ -17,7 +17,23 @@ if (!store.strictA) {
   for (const p of Object.values(store.lessons)) if (p.result.A && p.result.A.marks.filter(m => !m).length > 1) delete p.done.A;
   store.strictA = true;
 }
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch { /* 保存できない環境でも学習は続けられる */ } };
+/* どの項目がいつ変わったかを記録する(ほかの端末と合わせるときに使う) */
+let snap = {};
+const takeSnap = () => { snap = {}; for (const [id, p] of Object.entries(store.lessons)) for (const k of Account.keysOf(p)) snap[`${id}/${k}`] = Account.stable(Account.stateOf(p, k)); };
+takeSnap();
+let seen = "";
+const stamp = () => {
+  let hit = false;
+  for (const [id, p] of Object.entries(store.lessons)) for (const k of Account.keysOf(p)) {
+    const s = Account.stable(Account.stateOf(p, k)), key = `${id}/${k}`;
+    if ((snap[key] ?? "{}") !== s) { snap[key] = s; (p.at ||= {})[k] = Date.now(); hit = true; }
+  }
+  const now = JSON.stringify([store.last, Object.entries(store.lessons).map(([id, p]) => [id, Object.keys(p.done)])]);
+  if (now !== seen) { seen = now; hit = true; }
+  if (hit) Account.changed();
+};
+const save = () => { stamp(); write(); };
+const write = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch { /* 保存できない環境でも学習は続けられる */ } };
 const prog = (c, n) => store.lessons[`${c.id}-${n}`] ||= { done: {}, pos: {}, draft: {}, result: {} };
 
 /* ---------- 項目の並び: 動画1 回答1 動画2 回答2 … レポートA レポートB ---------- */
@@ -132,13 +148,13 @@ function home() {
   document.title = `${SCHOOL} | コードレポート`;
   app.className = "home";
   const n = nextUp(), d = new Date();
-  app.innerHTML = `<header class="school">${CREST}<div><h1>${SCHOOL}</h1><p>${SCHOOL_NOTE}</p></div><p class="dept">通信制課程<b>コードレポート</b></p></header>
+  app.innerHTML = `<header class="school">${CREST}<div><h1>${SCHOOL}</h1><p>${SCHOOL_NOTE}</p></div>${Account.enabled ? `<a class="idbtn" href="#/id">${Account.on ? "生徒証" : "ログイン"}</a>` : ""}<p class="dept">通信制課程<b>コードレポート</b></p></header>
   <main class="campus">
     <section class="board" aria-label="次にやること"><div class="chalk"><h2>${n.head.map(t => `<span>${esc(t)}</span>`).join(" ")}</h2><p>${esc(n.text)}</p>${n.href ? `<a href="${n.href}">続きから始める</a>` : ""}</div>
       <p class="duty"><span><i>${d.getMonth() + 1}</i>月<i>${d.getDate()}</i>日 ${"日月火水木金土"[d.getDay()]}曜日</span><span>日直 自分</span></p></section>
     <section><h2 class="sec">履修科目</h2><div class="langs">${COURSES.map(c => {
     const p = coursePercent(c), done = c.lessons.filter(L => percent(c, L) === 100).length;
-    return `<a href="#/${c.id}" style="--key:${c.color};--on:${c.on}"><h3>${esc(c.name)}</h3><div class="lb"><p><span>${done}/${c.lessons.length}回 完了</span><b>${p}%</b></p><div class="bar"><i style="width:${p}%"></i></div></div></a>`;
+    return `<a href="#/${c.id}" style="--key:${c.color};--on:${c.on}"><h3>${esc(c.name)}</h3><div class="lb"><p><span>${done}/${c.lessons.length}回 完了</span><b>${p}%</b></p><div class="bar"><i style="width:${p}%"></i></div><span class="go">${p === 100 ? "見直す" : "学習する"}</span></div></a>`;
   }).join("")}</div></section>
     <section class="news"><h2 class="sec">お知らせ</h2><ul>${NEWS.slice(0, 6).map(([day, t, s]) => `<li><time datetime="${day}">${day.replaceAll("-", ".")}</time><h3>${esc(t)}</h3><p>${esc(s)}</p></li>`).join("")}</ul></section>
     <section><h2 class="sec">校則</h2><ol class="rules"><li>髪を染める場合は、事前に鏡へ届け出ること。</li><li>買い食いを禁ずる。ただしコッペパンは教材とみなす。</li><li>早退する者は、画面に一礼してから閉じること。</li><li>落とし物は、落とした場所で保管している。</li><li>セミコロンの書き忘れは、忘れ物とみなす。Pythonの生徒は除く。</li><li>いかなる成績を修めても、卒業は認めない。高等学校ではないため。</li></ol></section>
@@ -168,7 +184,8 @@ function lesson(c, L, key) {
     history.replaceState(null, "", `#/${c.id}/${L.no}/${items[idx].k}`);
   }
   const it = items[idx], next = items[idx + 1];
-  store.last = { id: c.id, no: L.no }; save();
+  if (store.last?.id !== c.id || store.last?.no !== L.no) store.last = { id: c.id, no: L.no, t: Date.now() };
+  save();
   document.title = `${it.name} 第${L.no}回 ${c.name}`;
   app.className = "lesson";
   app.innerHTML = `<header class="bar-top"><a class="crumb" href="#/${c.id}">${esc(c.name)}の一覧へ</a><b>第${L.no}回 ${esc(L.title)}</b>
@@ -261,7 +278,7 @@ function resultHTML(ok, { prev, next, base }) {
   return `<dialog id="dlg" aria-labelledby="dlgT"><div class="dm">${ok ? MARU : BATSU}</div>
     <h2 id="dlgT">${ok ? `正解！この調子で${next.name}に進もう` : `惜しい！${prev.name}をもう一度見て、再チャレンジしよう`}</h2>
     <p>${ok ? `あやふやなところがあれば、${prev.name}を見直してもOK。` : `正解すると${next.name}が開くよ。`}</p>
-    <div class="db">${ok ? `<a class="btn" href="${base}${next.k}">${next.name}へ進む</a>${back("ghost")}` : `${back("")}<button class="btn ghost" type="button" id="dlgAgain">もう一度解く</button>`}</div>
+    <div class="db">${ok ? `${back("ghost")}<a class="btn" autofocus href="${base}${next.k}">${next.name}へ進む</a>` : `<button class="btn ghost" type="button" id="dlgAgain">もう一度解く</button>${back("")}`}</div>
     <button type="button" id="dlgClose">${ok ? "閉じて解説を見る" : "閉じる"}</button></dialog>`;
 }
 
@@ -315,7 +332,7 @@ function reportAView(c, p, it, main, side, finish, nav) {
       <div class="rs"><b>${p.result.A.score}</b>点<span>${N}問中 ${N - n}問 正解</span></div>
       <p>${n ? `間違えた問題: ${w.map(i => i + 1).join("、")}` : "全問正解、よくできました。"}</p>
       ${pass ? "" : `<p>間違いが${MAX_WRONG_A}問までなら合格だよ。</p>`}
-      <div class="db">${pass ? `<a class="btn" href="${nav.base}${nav.next.k}">${nav.next.name}へ進む</a>${n ? again("ghost") : ""}` : again("")}</div>
+      <div class="db">${pass ? `${n ? again("ghost") : ""}<a class="btn" autofocus href="${nav.base}${nav.next.k}">${nav.next.name}へ進む</a>` : again("")}</div>
       <button type="button" id="dlgClose">閉じる</button>${pass ? `<button type="button" id="dlgAll">最初からやり直す</button>` : ""}</dialog>`;
   };
   const openResult = () => {
@@ -419,10 +436,30 @@ function route() {
   const [, id, no, key] = location.hash.split("/");
   const c = COURSES.find(x => x.id === id), L = c && c.lessons.find(x => String(x.no) === no);
   if (c) { document.body.style.setProperty("--key", c.color); document.body.style.setProperty("--on", c.on); }
-  L ? lesson(c, L, key) : c ? course(c) : home();
+  id === "id" && Account.enabled ? Account.view(app, CREST, SCHOOL) : L ? lesson(c, L, key) : c ? course(c) : home();
   if (!L) scrollTo(0, 0);
 }
 addEventListener("hashchange", route);
 addEventListener("pagehide", () => cleanup());
+Account.start({
+  read: () => ({ lessons: store.lessons, last: store.last }),
+  any: () => Object.values(store.lessons).some(p => Object.keys(p.done).length || Object.keys(p.result).length || Object.keys(p.draft).length),
+  clear() { store.lessons = {}; delete store.last; takeSnap(); write(); },
+  apply(all) {
+    const [, id, no, key] = location.hash.split("/"), open = `${id}-${no}`, before = Account.stable(store.lessons);
+    for (const [k, m] of Object.entries(all.lessons)) {
+      const p = store.lessons[k];
+      if (!p) { store.lessons[k] = m; continue; }
+      Object.assign(p.done, m.done); p.at ||= {};
+      for (const x of Account.keysOf(p, m)) {
+        if (k === open && x === key) continue; // 今開いている問題や動画は、途中で書きかえない
+        Account.putState(p, x, Account.stateOf(m, x)); if (m.at[x]) p.at[x] = m.at[x];
+      }
+    }
+    if (all.last) store.last = all.last;
+    takeSnap(); write();
+    if (!key && id !== "id" && before !== Account.stable(store.lessons)) route();
+  }
+});
 route();
 }
