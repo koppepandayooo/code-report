@@ -10,6 +10,12 @@ const T = (q, code, answers, ex) => ({ type: "text", q, code, answers, ex });
 // レポートB(記述式): 問題文, 採点条件 [正規表現, 説明, true なら空白・コメントを残した原文で判定], 模範解答
 const W = (q, checks, model) => ({ type: "write", q, checks, model });
 
+// SQL用: 問題に表をつける。D([表, ...], C(...))
+const D = (src, q) => ({ ...q, src });
+
+// CSS用: 答えのCSSを当てて見せるHTMLをつける。V(HTML, W(...))
+const V = (base, q) => ({ ...q, base });
+
 // あとから回を足す: addLessons("java", { no: 4, ... }, { no: 5, ... })
 const addLessons = (id, ...list) => COURSES.find(c => c.id === id).lessons.push(...list);
 

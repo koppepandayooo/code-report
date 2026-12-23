@@ -58,6 +58,9 @@ const coursePercent = c => {
   return all ? Math.floor(done / all * 100) : 0;
 };
 
+/* 科目ごとの採点の違いを、問題のほうに写しておく(ci: 大文字と小文字を区別しない, html: タグの外は自由な文) */
+for (const c of COURSES) for (const L of c.lessons) for (const q of [...L.steps.map(s => s.quiz), ...L.reportA, ...L.reportB]) { q.ci = c.ci; q.html = c.html; }
+
 /* ---------- 採点 ---------- */
 const tidy = s => String(s ?? "").normalize("NFKC").replace(/[“”]/g, '"').replace(/[‘’]/g, "'")
   .trim().replace(/\s+/g, " ").replace(/ ?([^\w\s"'぀-ヿ一-鿿]) ?/g, "$1");
@@ -99,8 +102,13 @@ function indentErrors(src) {
   return [...out];
 }
 function gradeWrite(q, ans, hash) {
-  const src = String(ans || "").replace(/\r/g, ""), { out, bare } = compact(src, hash);
-  const list = q.checks.map(([re, msg, raw]) => ({ ok: re.test(raw ? src : out), msg }));
+  let src = String(ans || "").replace(/\r/g, "");
+  if (q.ci) src = src.replace(/--[^\n]*/g, "");
+  if (q.html) src = src.replace(/<!--[\s\S]*?-->/g, "");
+  let { out, bare } = compact(src, hash);
+  if (q.html) bare = bare.replace(/>[^<]*</g, "><");
+  const alt = hash ? out.replace(/'([^'"\n]*)'/g, '"$1"') : out; // Pythonは ' と " のどちらで囲んでもよい
+  const list = q.checks.map(([re, msg, raw]) => ({ ok: re.test(raw ? src : out) || !raw && re.test(alt), msg }));
   if (src.trim()) {
     if (/[！-～　“”‘’]/.test(bare)) list.push({ ok: false, msg: "コードの記号や空白に全角文字が混ざっています。半角にしてください" });
     const n = ch => bare.split(ch).length - 1;
@@ -112,7 +120,7 @@ function gradeWrite(q, ans, hash) {
 }
 const grade = (q, ans, hash) =>
   q.type === "choice" ? { ok: ans !== undefined && ans !== "" && Number(ans) === q.a }
-  : q.type === "text" ? { ok: q.answers.some(a => tidy(a) === tidy(ans)) }
+  : q.type === "text" ? { ok: q.answers.some(a => q.ci ? tidy(a).toLowerCase() === tidy(ans).toLowerCase() : tidy(a) === tidy(ans)) }
   : gradeWrite(q, ans, hash);
 
 /* ---------- まる・バツ ---------- */
@@ -298,11 +306,12 @@ function questionHTML(q, i, { ans, sent, single, hash, hint }) {
     fb = `<div class="fb">`;
     if (q.type === "text" && !g.ok) fb += `<p>正しい答え: <code>${esc(q.answers[0])}</code></p>`;
     if (q.type === "write") fb += `<ul class="ck">${g.list.map(x => `<li class="${x.ok ? "y" : "x"}">${esc(x.msg)}</li>`).join("")}</ul><p>模範解答</p><pre class="code">${paint(q.model, hash)}</pre>`;
+    if (q.html && String(ans[i] ?? "").trim()) fb += `<p>あなたのコードの見た目</p><iframe class="mine" sandbox="" title="あなたのコードの見た目" srcdoc="${esc(`<!DOCTYPE html><meta charset="utf-8"><style>body{font-family:sans-serif}</style>` + (q.base ? `<style>${String(ans[i]).replace(/</g, "")}</style>${q.base}` : ans[i]))}"></iframe>`;
     if (q.ex) fb += `<p>${esc(q.ex)}</p>`;
     fb += `</div>`;
   }
   return `<section class="q">${single ? "" : `<div class="no">${i + 1}${g ? `<span class="mini" role="img" aria-label="${g.ok ? "正解" : "不正解"}">${g.ok ? MARU : BATSU}</span>` : ""}</div>`}
-    <div class="bd"><p class="qt" id="t${i}">${esc(q.q)}</p>${q.code ? `<pre class="code">${paint(q.code, hash)}</pre>` : ""}${f}${fb}</div></section>`;
+    <div class="bd"><p class="qt" id="t${i}">${esc(q.q)}</p>${q.src ? `<div class="tbls">${tablesHTML(q.src)}</div>` : ""}${q.code ? `<pre class="code">${paint(q.code, hash)}</pre>` : ""}${f}${fb}</div></section>`;
 }
 
 /* ---------- レポートA: 番号を選んで1問ずつ提出する ---------- */

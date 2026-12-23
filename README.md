@@ -8,7 +8,10 @@
 | ファイル | 内容 |
 |---|---|
 | `data/java.js` `data/python.js` `data/javascript.js` | 教材の最初の回(動画の台本・問題・レポート) |
-| `data/java-4-5.js` `data/python-2-5.js` `data/javascript-2-5.js` | 続きの回(どの言語も第5回まで) |
+| `data/java-4-5.js` `data/python-2-5.js` `data/javascript-2-5.js` | 続きの回(第5回まで) |
+| `data/java-6-10.js` `data/python-6-10.js` `data/javascript-6-10.js` | 続きの回(第6〜10回) |
+| `data/html.js` `data/sql.js` `data/csharp.js` | HTML/CSS・SQL・C#(それぞれ第1〜5回) |
+| `data/helpers.js` | 問題を短く書くための関数 |
 | `data/news.js` | メインメニューの「お知らせ」(サイトの変更点) |
 | `app.js` | 画面、アンロック、採点 |
 | `player.js` | 動画プレイヤー |
@@ -32,15 +35,22 @@ video: { title: "プログラムとJavaって何？", src: "videos/java1-1.mp4" 
 - `p1>` 箇条書きを1つ目まで表示
 - `b1>` 変数の箱を1つ目まで表示(同じ名前の箱は値が置きかわる)
 - `o1>` 実行結果を1行目まで表示
+- `v1>` ページの見た目(`view`)を1つ目に切りかえ
 - `[[Java::ジャバ]]` 字幕は Java、読み上げは「ジャバ」
+
+スライドには、`src`(SQLの元の表)、`res`(SQLの実行結果の表。1行目が列の名前)、`view`(HTMLの見た目)も置けます。
 
 ## 問題の書き方
 
 - `C(問題, コード, [選択肢], 正解の番号(0から), 解説)`
 - `T(問題, コード, [正解として認める答え], 解説)`
 - `W(問題, [[正規表現, 条件の説明]], 模範解答)` レポートB用。空白とコメントを取り除いたコードに対して判定します。
+- `D([表, ...], 問題)` SQLの問題に、元の表をつけます。
+- `V(HTML, W(...))` CSSの問題で、書いたCSSを当てて見せるHTMLをつけます。
+
+科目に `ci: true` をつけると大文字と小文字を区別せず、`html: true` をつけるとHTMLとして採点します。
 
 ## 回を増やす
 
-`data/` に新しいファイルを作り、`addLessons("java", { no: 6, title: ..., steps: [...], reportA: [...], reportB: [...] });` と書きます。
+`data/` に新しいファイルを作り、`addLessons("java", { no: 11, title: ..., steps: [...], reportA: [...], reportB: [...] });` と書きます。
 そのファイルを `index.html` の読み込み一覧で、同じ言語のファイルの下に足すと、一覧と%の計算に自動で入ります。

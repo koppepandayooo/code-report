@@ -5,7 +5,7 @@
 
 const esc = s => String(s).replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
 
-const KEYWORDS = new Set("public static void class int double String boolean char if else true false new return let const var function print console System for while break continue of in range def elif and or not True False".split(" "));
+const KEYWORDS = new Set("public static void class int double String boolean char if else true false new return let const var function print console System for while break continue of in range def elif and or not True False this private extends super try catch finally throw throws null undefined await async None self except import from with as lambda using namespace foreach string bool var virtual override get set SELECT DISTINCT FROM WHERE AND OR NOT IN BETWEEN LIKE IS NULL ORDER BY ASC DESC LIMIT COUNT SUM AVG MAX MIN GROUP HAVING INSERT INTO VALUES UPDATE SET DELETE CREATE TABLE PRIMARY KEY INTEGER TEXT JOIN INNER LEFT ON AS".split(" "));
 function paint(code, hash) {
   const re = /("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)|(\/\/[^\n]*|#[^\n]*)|([A-Za-z_]\w*)|(\d+(?:\.\d+)?)|([\s\S])/g;
   return code.replace(re, (m, str, com, word, num) => {
@@ -32,12 +32,12 @@ let voicePace = 1; // 使っている声の実際の長さ ÷ 見積もり。再
 const YOMI = [
   [/戻り値/g, "もどりち"], [/引数/g, "ひきすう"], [/添え字/g, "そえじ"], [/字下げ/g, "じさげ"],
   [/小文字/g, "こもじ"], [/大文字/g, "おおもじ"], [/角かっこ/g, "かくかっこ"], [/波かっこ/g, "なみかっこ"],
-  [/成り立/g, "なりた"], [/一番/g, "いちばん"], [/中身/g, "なかみ"], [/(\d)乗/g, "$1じょう"],
-  [/何(?=[回度番乗個人行文でとのだ])/g, "なん"], [/何/g, "なに"], [/なん乗/g, "なんじょう"],
-  [/(?<=[きしちりみびえけせれ])方(?!\p{Script=Han})/gu, "かた"],
+  [/成り立/g, "なりた"], [/一番/g, "いちばん"], [/主キー/g, "しゅキー"], [/角丸/g, "かどまる"], [/空文字/g, "からもじ"], [/中身/g, "なかみ"], [/(\d)乗/g, "$1じょう"],
+  [/後片づけ/g, "あとかたづけ"], [/平方根/g, "へいほうこん"], [/(?<![\p{Script=Han}の])入(?=[るりっ])/gu, "はい"], [/(?<!\p{Script=Han})角(?=[がをはの])/gu, "かど"], [/外(?=れ)/g, "はず"], [/つ分(?![けか])/g, "つぶん"], [/何(?=[件十回度番乗個人行文でとのだ])/g, "なん"], [/何/g, "なに"], [/なん乗/g, "なんじょう"],
+  [/(?<=[きしちりみびえけせれめべげ])方(?!\p{Script=Han})/gu, "かた"],
   [/1つ/g, "ひとつ"], [/2つ/g, "ふたつ"], [/3つ/g, "みっつ"], [/4つ/g, "よっつ"], [/つ目/g, "つめ"], [/行目/g, "ぎょうめ"],
   [/(?<![\d.])0(?![\d.])/g, "ゼロ"],
-  ...[["数", "かず"], ["値", "あたい"], ["型", "かた"], ["形", "かたち"], ["中", "なか"], ["外", "そと"], ["間", "あいだ"], ["上", "うえ"], ["下", "した"], ["行", "ぎょう"], ["別", "べつ"], ["前", "まえ"], ["文", "ぶん"], ["力", "ちから"]]
+  ...[["数(?!え)", "かず"], ["値", "あたい"], ["型", "かた"], ["形", "かたち"], ["中", "なか"], ["外(?![れすしさ])", "そと"], ["間", "あいだ"], ["上(?!げ|が[っらりる])", "うえ"], ["下(?!げ|が[っらりる])", "した"], ["行(?![いうえおっきくけ])", "ぎょう"], ["別(?!れ)", "べつ"], ["前", "まえ"], ["文", "ぶん"], ["力", "ちから"], ["列", "れつ"], ["表(?![しすさせ])", "ひょう"], ["親(?!し)", "おや"], ["箱", "はこ"], ["横", "よこ"], ["縦", "たて"], ["色", "いろ"], ["線", "せん"], ["鍵", "かぎ"]]
     .map(([k, y]) => [new RegExp(`(?<!\\p{Script=Han})${k}(?!\\p{Script=Han})`, "gu"), y]),
   [/数自身/g, "かず自身"]
 ];
@@ -51,9 +51,10 @@ function buildScript(v) {
       c: sl.code ? sl.code.split("\n").length : 0,
       p: (sl.pts || []).length,
       b: (sl.box || []).length,
-      o: sl.out ? sl.out.split("\n").length : 0
+      o: sl.out ? sl.out.split("\n").length : sl.res ? 1 : 0,
+      v: sl.view ? [].concat(sl.view).length : 0
     };
-    const head = /^((?:[chpob]\d+(?:-\d+)? ?)+)> /;
+    const head = /^((?:[chpobv]\d+(?:-\d+)? ?)+)> /;
     const used = sl.say.map(s => (s.match(head) || ["", ""])[1]).join(" ");
     const st = {};
     for (const k in total) st[k] = used.includes(k) ? 0 : total[k];
@@ -73,13 +74,30 @@ function buildScript(v) {
   return out;
 }
 
+/* SQLの表。rows の1行目は列の名前 */
+const tableHTML = (name, rows) => `<div class="tbl"><small>${esc(name)}</small><table><tr>${rows[0].map(x => `<th>${esc(x)}</th>`).join("")}</tr>${rows.slice(1).map(r => `<tr>${r.map(x => x === null ? `<td class="nul">NULL</td>` : `<td>${esc(x)}</td>`).join("")}</tr>`).join("")}</table></div>`;
+const tablesHTML = list => list.map(t => tableHTML(`${t.name} の表`, t.rows)).join("");
+
+/* HTMLの見た目(教材に書いたものだけ)。サイトの見た目と混ざらないように、切り離した場所に描く */
+function mountViews(root) {
+  root.querySelectorAll(".view[data-html]").forEach(el => {
+    const w = root.clientWidth, fit = +getComputedStyle(root).getPropertyValue("--fit") || 1;
+    const sh = el.attachShadow({ mode: "open" });
+    sh.innerHTML = `<style>.body{padding:10px 14px;font:16px/1.5 "BIZ UDPGothic","Hiragino Sans",sans-serif;color:#000;zoom:${(Math.max(0.72, Math.min(1.5, w / 600)) * fit).toFixed(3)}}</style><div class="body">${el.dataset.html.replace(/\bbody(?=\s*\{)/g, ".body")}</div>`;
+    sh.addEventListener("click", e => e.preventDefault()); // 見本のリンクで画面が変わらないように
+  });
+}
+
 function slideHTML({ sl, st }, hash) {
   let h = `<h3>${esc(sl.h)}</h3>`;
+  h += `<div class="up">`;
   if (sl.pts) h += `<ul class="pts">${sl.pts.map((p, i) => `<li class="${i < st.p ? "" : "off"}">${esc(p)}</li>`).join("")}</ul>`;
+  if (sl.src) h += `<div class="tbls">${tablesHTML(sl.src)}</div>`;
   if (sl.code) h += `<pre class="scode">${sl.code.split("\n").map((l, i) => {
     const on = st.h && i + 1 >= st.h[0] && i + 1 <= st.h[1];
     return `<span class="ln ${i < st.c ? "" : "off"} ${on ? "hl" : ""}">${paint(l, hash) || " "}</span>`;
   }).join("")}</pre>`;
+  h += "</div>";
   let low = "";
   if (sl.box) {
     const m = new Map();
@@ -87,6 +105,8 @@ function slideHTML({ sl, st }, hash) {
     low += `<div class="boxes">${[...m].map(([n, [val, t]]) => `<div class="vbox"><small>${esc(t || "")}</small><b>${esc(val)}</b><span>${esc(n)}</span></div>`).join("")}</div>`;
   }
   if (sl.out && st.o) low += `<div class="out"><small>実行結果</small><pre>${esc(sl.out.split("\n").slice(0, st.o).join("\n"))}</pre></div>`;
+  if (sl.res && st.o) low += tableHTML("実行結果", sl.res).replace('class="tbl"', 'class="tbl res"');
+  if (sl.view && st.v) low += `<div class="look"><small>見た目</small><div class="view" data-html="${esc([].concat(sl.view)[st.v - 1])}"></div></div>`;
   return h + (low && `<div class="low">${low}</div>`);
 }
 
@@ -94,13 +114,22 @@ const synth = window.speechSynthesis;
 const jaVoice = () => synth && synth.getVoices().find(v => v.lang.replace("_", "-").startsWith("ja"));
 if (synth) synth.getVoices();
 
-/* スライドの中身が全部出そろっても枠に収まるように、文字の大きさを決める */
+/* スライドの中身が全部出そろっても枠に収まるように、文字の大きさを決める。
+   縦に積むと字が小さくなりすぎるときは、コードを左、結果を右に並べる */
 function fitSlide(stage, L, i, hash) {
   const last = L.filter(l => l.sl === L[i].sl).at(-1);
-  stage.innerHTML = slideHTML(last, hash);
-  let f = 1;
-  stage.style.setProperty("--fit", f);
-  while (f > 0.5 && stage.scrollHeight > stage.clientHeight + 1) stage.style.setProperty("--fit", f -= 0.05);
+  const paintAll = f => { stage.style.setProperty("--fit", f); stage.innerHTML = slideHTML(last, hash); mountViews(stage); };
+  const over = () => stage.scrollHeight > stage.clientHeight + 1 || stage.scrollWidth > stage.clientWidth + 1
+    || [...stage.querySelectorAll(".scode,.out,.tbl,.low")].some(e => e.scrollWidth > e.clientWidth + 1);
+  const fit = two => {
+    stage.classList.toggle("two", two);
+    let f = 1;
+    for (paintAll(f); f > 0.5 && over();) paintAll(f = +(f - 0.05).toFixed(2));
+    return over() ? 0 : f;
+  };
+  const one = fit(false);
+  if (one >= 0.8 || !stage.querySelector(".low")) return;
+  if (fit(true) <= one) fit(false);
 }
 
 /* 解説スライド用エンジン */
@@ -118,6 +147,7 @@ function slideEngine(v, o) {
     o.stage.classList.toggle("in", fresh); // 見出しの動きはスライドが変わったときだけ
     o.stage.dataset.h = L[i].sl.h;
     o.stage.innerHTML = html;
+    mountViews(o.stage);
     o.caption.textContent = L[i].text;
   };
   const finishVoice = now => {
